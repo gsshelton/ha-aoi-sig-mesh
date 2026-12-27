@@ -3,6 +3,7 @@
 Load the production light class with a minimal fake HA entity base so these
 checks run in the mesh-only test suite without a live Home Assistant or radio.
 """
+
 import ast
 import asyncio
 from pathlib import Path
@@ -29,8 +30,12 @@ class FakeRestore:
 def load_production(source):
     tree = ast.parse(source)
     names = {
-        "AoiLight", "SengledAoiLight", "brightness_to_lightness",
-        "lightness_to_brightness", "transition_ms", "sengled_hsl_to_hsv",
+        "AoiLight",
+        "SengledAoiLight",
+        "brightness_to_lightness",
+        "lightness_to_brightness",
+        "transition_ms",
+        "sengled_hsl_to_hsv",
         "sengled_hsv_to_hsl",
     }
     tree.body = [node for node in tree.body if getattr(node, "name", None) in names]
@@ -42,8 +47,9 @@ def load_production(source):
         "LightEntity": FakeLight,
         "RestoreEntity": FakeRestore,
         "LightEntityFeature": SimpleNamespace(TRANSITION=1),
-        "ColorMode": SimpleNamespace(HS="hs", COLOR_TEMP="color_temp",
-                                     BRIGHTNESS="brightness", ONOFF="onoff"),
+        "ColorMode": SimpleNamespace(
+            HS="hs", COLOR_TEMP="color_temp", BRIGHTNESS="brightness", ONOFF="onoff"
+        ),
         "ATTR_BRIGHTNESS": "brightness",
         "ATTR_COLOR_TEMP_KELVIN": "color_temp_kelvin",
         "ATTR_HS_COLOR": "hs_color",
@@ -78,10 +84,24 @@ def checks(source):
 
     async def run():
         coordinator = Coordinator()
-        state = SimpleNamespace(on=True, hue=0, saturation=65535, hsl_lightness=65535,
-                                ctl_lightness=65535, lightness=65535, kelvin=2000)
-        node = SimpleNamespace(cid=0x08B4, pid=0x0008, is_color=True, is_tunable=True,
-                               kelvin_min=2000, kelvin_max=6500, models={"lightness": 1})
+        state = SimpleNamespace(
+            on=True,
+            hue=0,
+            saturation=65535,
+            hsl_lightness=65535,
+            ctl_lightness=65535,
+            lightness=65535,
+            kelvin=2000,
+        )
+        node = SimpleNamespace(
+            cid=0x08B4,
+            pid=0x0008,
+            is_color=True,
+            is_tunable=True,
+            kelvin_min=2000,
+            kelvin_max=6500,
+            models={"lightness": 1},
+        )
         record = SimpleNamespace(node=node, state=state, subentry_id="test")
         light = impl["SengledAoiLight"](coordinator, record)
         assert light.brightness == 255 and light.hs_color == (0.0, 0.0)
