@@ -969,6 +969,7 @@ class MeshCoordinator:
         saturation: int | None = None,
         transition_ms: int | None = None,
         preserve_color: bool = False,
+        preserve_hsl_color: bool = False,
     ) -> None:
         record = self.nodes[subentry_id]
         if record.role == ROLE_SWITCH:  # a switch sends Generic OnOff only
@@ -980,7 +981,8 @@ class MeshCoordinator:
             and kelvin is None
             and ROLE_HSL in record.node.models
             and hue is None
-            and not (preserve_color and (record.node.cid, record.node.pid) == (0x08B4, 0x0008))
+            and preserve_hsl_color
+            and not preserve_color
         ):
             if record.state.hue is not None and record.state.saturation is not None:
                 hue = record.state.hue
@@ -992,7 +994,10 @@ class MeshCoordinator:
         record.state.on = True
         if lightness is not None:
             record.state.lightness = lightness
-            if (record.node.cid, record.node.pid) == (0x08B4, 0x0008):
+            if (getattr(record.node, "cid", None), getattr(record.node, "pid", None)) == (
+                0x08B4,
+                0x0008,
+            ):
                 if kelvin is not None:
                     record.state.ctl_lightness = lightness
                 elif hue is not None and saturation is not None:
@@ -1029,9 +1034,9 @@ class MeshCoordinator:
     async def async_turn_off(self, subentry_id: str, *, transition_ms: int | None = None) -> None:
         record = self.nodes[subentry_id]
         # The tested Sengled RGB Mesh bulb needs Generic OnOff OFF, not Lightness 0.
-        onoff_only = (
-            record.role == ROLE_SWITCH
-            or (record.node.cid, record.node.pid) == (0x08B4, 0x0008)
+        onoff_only = record.role == ROLE_SWITCH or (record.node.cid, record.node.pid) == (
+            0x08B4,
+            0x0008,
         )
         before = replace(record.state)
         record.state.on = False
