@@ -967,8 +967,8 @@ class MeshCoordinator:
         kelvin: int | None = None,
         hue: int | None = None,
         saturation: int | None = None,
-        preserve_hsl_color: bool = False,
         transition_ms: int | None = None,
+        preserve_color: bool = False,
     ) -> None:
         record = self.nodes[subentry_id]
         if record.role == ROLE_SWITCH:  # a switch sends Generic OnOff only
@@ -979,8 +979,8 @@ class MeshCoordinator:
             lightness is not None
             and kelvin is None
             and ROLE_HSL in record.node.models
-            and preserve_hsl_color
             and hue is None
+            and not (preserve_color and (record.node.cid, record.node.pid) == (0x08B4, 0x0008))
         ):
             if record.state.hue is not None and record.state.saturation is not None:
                 hue = record.state.hue
@@ -992,6 +992,11 @@ class MeshCoordinator:
         record.state.on = True
         if lightness is not None:
             record.state.lightness = lightness
+            if (record.node.cid, record.node.pid) == (0x08B4, 0x0008):
+                if kelvin is not None:
+                    record.state.ctl_lightness = lightness
+                elif hue is not None and saturation is not None:
+                    record.state.hsl_lightness = lightness
         if kelvin is not None and record.node.is_tunable:
             record.state.kelvin = max(record.node.kelvin_min, min(record.node.kelvin_max, kelvin))
         if hue is not None:
@@ -1023,7 +1028,11 @@ class MeshCoordinator:
 
     async def async_turn_off(self, subentry_id: str, *, transition_ms: int | None = None) -> None:
         record = self.nodes[subentry_id]
-        onoff_only = record.role == ROLE_SWITCH
+        # The tested Sengled RGB Mesh bulb needs Generic OnOff OFF, not Lightness 0.
+        onoff_only = (
+            record.role == ROLE_SWITCH
+            or (record.node.cid, record.node.pid) == (0x08B4, 0x0008)
+        )
         before = replace(record.state)
         record.state.on = False
         generation = self._begin(record)
