@@ -50,7 +50,7 @@ from .mesh.network import BeaconOutcome, MeshNetwork
 from .mesh.node import ROLE_HEALTH, ROLE_HSL, ROLE_LIGHTNESS, ROLE_ONOFF, MeshNode
 from .mesh.pdu import SecureBeacon
 from .mesh.proxy import AccessMessage, ProxyLink
-from .mesh.quirks import Quirk, is_vendor_opcode, quirks_for
+from .mesh.quirks import SENGLED_RGB_CID_PID, Quirk, is_vendor_opcode, quirks_for
 from .store import NetworkStore, StateSaver
 
 if TYPE_CHECKING:
@@ -994,10 +994,9 @@ class MeshCoordinator:
         record.state.on = True
         if lightness is not None:
             record.state.lightness = lightness
-            if (getattr(record.node, "cid", None), getattr(record.node, "pid", None)) == (
-                0x08B4,
-                0x0008,
-            ):
+            if (
+                getattr(record.node, "cid", None), getattr(record.node, "pid", None)
+            ) == SENGLED_RGB_CID_PID:
                 if kelvin is not None:
                     record.state.ctl_lightness = lightness
                 elif hue is not None and saturation is not None:
@@ -1033,11 +1032,7 @@ class MeshCoordinator:
 
     async def async_turn_off(self, subentry_id: str, *, transition_ms: int | None = None) -> None:
         record = self.nodes[subentry_id]
-        # The tested Sengled RGB Mesh bulb needs Generic OnOff OFF, not Lightness 0.
-        onoff_only = record.role == ROLE_SWITCH or (record.node.cid, record.node.pid) == (
-            0x08B4,
-            0x0008,
-        )
+        onoff_only = record.role == ROLE_SWITCH
         before = replace(record.state)
         record.state.on = False
         generation = self._begin(record)

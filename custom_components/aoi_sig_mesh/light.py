@@ -22,6 +22,7 @@ from .const import ROLE_LIGHT
 from .coordinator import MeshCoordinator, NodeRecord
 from .entity import AoiNodeEntity
 from .mesh.node import ROLE_LIGHTNESS
+from .mesh.quirks import SENGLED_RGB_CID_PID
 
 LIGHTNESS_MAX = 0xFFFF
 
@@ -52,7 +53,7 @@ async def async_setup_entry(
             async_add_entities(
                 [
                     SengledAoiLight(coordinator, record)
-                    if (record.node.cid, record.node.pid) == (0x08B4, 0x0008)
+                    if (record.node.cid, record.node.pid) == SENGLED_RGB_CID_PID
                     else AoiLight(coordinator, record)
                 ],
                 config_subentry_id=record.subentry_id,
@@ -93,16 +94,6 @@ class AoiLight(AoiNodeEntity, LightEntity):
             or self.record.state.lightness is None
         ):
             return None
-
-        if (
-            (self.record.node.cid, self.record.node.pid) == (0x08B4, 0x0008)
-            and self.record.node.is_color
-            and self._color_mode == ColorMode.HS
-        ):
-            return max(
-                1,
-                min(255, round(self.record.state.lightness * 255 / 32767)),
-            )
         return lightness_to_brightness(self.record.state.lightness)
 
     @property
@@ -128,40 +119,18 @@ class AoiLight(AoiNodeEntity, LightEntity):
             self._color_mode = ColorMode.COLOR_TEMP
         elif hs_color is not None:
             self._color_mode = ColorMode.HS
-        # Map Home Assistant brightness to the vivid half of
-        # the HSL lightness range when controlling RGB colors.
-        # Sengled CID/PID is confirmed to mix white into HSL above 50% lightness.
-        # Keep the ordinary 0..65535 mapping for every other Mesh device.
-        sengled_rgb = (
-            (getattr(self.record.node, "cid", None), getattr(self.record.node, "pid", None))
-            == (0x08B4, 0x0008)
-            and self.record.node.is_color
-            and self._color_mode == ColorMode.HS
-        )
-        # Preserve the feature branch's intended generic RGB/CTL behavior.
-        # Sengled's exact-model subclass handles its own color conversion.
-        if brightness is not None and hs_color is None and kelvin is None and not sengled_rgb:
+        elif brightness is not None:
             if self._color_mode == ColorMode.HS:
                 hs_color = self.hs_color
             elif self._color_mode == ColorMode.COLOR_TEMP:
                 kelvin = self.record.state.kelvin
-        if brightness is not None:
-            mesh_lightness = (
-                round(brightness * 32767 / 255)
-                if sengled_rgb
-                else brightness_to_lightness(brightness)
-            )
-        elif hs_color is not None and sengled_rgb:
-            mesh_lightness = min(self.record.state.lightness or 32767, 32767)
-        else:
-            mesh_lightness = None
         await self.coordinator.async_turn_on(
             self.record.subentry_id,
-            lightness=mesh_lightness,
+            lightness=None if brightness is None else brightness_to_lightness(brightness),
             kelvin=kelvin,
             hue=None if hs_color is None else round(hs_color[0] * 65535 / 360) % 65536,
             saturation=None if hs_color is None else round(hs_color[1] * 65535 / 100),
-            preserve_hsl_color=self._color_mode == ColorMode.HS and not sengled_rgb,
+            preserve_hsl_color=self._color_mode == ColorMode.HS,
             transition_ms=transition_ms(kwargs),
         )
 
